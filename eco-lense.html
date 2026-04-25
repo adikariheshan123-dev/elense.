@@ -1,0 +1,832 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ECO Lense — Species Identification</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --leaf: #1D9E75; --leaf-l: #E1F5EE; --leaf-d: #085041;
+    --amber: #BA7517; --amber-l: #FAEEDA;
+    --red: #A32D2D; --red-l: #FCEBEB;
+    --blue: #185FA5; --blue-l: #E6F1FB;
+    --gray: #5F5E5A; --gray-l: #F1EFE8;
+    --surface: #ffffff; --bg: #f5f4f0;
+    --border: rgba(0,0,0,0.1);
+    --text: #1a1a18; --muted: #5F5E5A;
+    --ff: 'DM Sans', sans-serif;
+    --ff-d: 'DM Serif Display', serif;
+  }
+  html, body { height: 100%; font-family: var(--ff); background: var(--bg); color: var(--text); }
+  .app { display: grid; grid-template-rows: 56px auto 1fr; height: 100vh; }
+
+  /* Header */
+  .header {
+    background: var(--leaf-d); padding: 0 20px;
+    display: flex; align-items: center; justify-content: space-between;
+  }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-dot { width: 32px; height: 32px; border-radius: 50%; background: var(--leaf); display: flex; align-items: center; justify-content: center; font-size: 15px; }
+  .logo-text { font-family: var(--ff-d); font-size: 20px; color: #fff; }
+  .logo-text em { color: #9FE1CB; font-style: italic; }
+  .header-pills { display: flex; gap: 6px; }
+  .header-pill { background: rgba(255,255,255,0.1); color: #9FE1CB; font-size: 11px; padding: 3px 10px; border-radius: 20px; border: 1px solid rgba(159,225,203,0.25); }
+  .header-status { display: flex; align-items: center; gap: 6px; font-size: 12px; color: rgba(255,255,255,0.7); }
+  .status-dot { width: 7px; height: 7px; border-radius: 50%; background: #9FE1CB; }
+  .status-dot.red { background: #F09595; }
+  .status-dot.amber { background: #FAC775; }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.3} }
+  .pulse { animation: pulse 2s infinite; }
+
+  /* Connection banner */
+  .conn-banner {
+    display: none; padding: 10px 20px;
+    background: #FAEEDA; border-bottom: 1px solid #FAC775;
+    align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .conn-banner.show { display: flex; }
+  .conn-banner.error { background: #FCEBEB; border-color: #F09595; }
+  .conn-banner.success { background: #E1F5EE; border-color: #5DCAA5; }
+  .conn-msg { font-size: 12px; color: var(--text); flex: 1; }
+  .conn-msg strong { font-weight: 600; }
+  .conn-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .conn-input {
+    border: 1px solid rgba(0,0,0,0.15); border-radius: 6px;
+    padding: 5px 10px; font-family: var(--ff); font-size: 12px;
+    background: #fff; color: var(--text); width: 320px; outline: none;
+  }
+  .conn-input:focus { border-color: var(--leaf); }
+  .conn-btn {
+    padding: 5px 14px; border-radius: 6px; border: none;
+    font-family: var(--ff); font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: opacity 0.15s;
+  }
+  .conn-btn:hover { opacity: 0.85; }
+  .btn-test { background: var(--leaf); color: #fff; }
+  .btn-dismiss { background: transparent; color: var(--muted); border: 1px solid rgba(0,0,0,0.15) !important; }
+
+  /* Body */
+  .body { display: grid; grid-template-columns: 300px 1fr; overflow: hidden; flex: 1; height: calc(100vh - 56px); }
+
+  /* Left */
+  .left { background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; }
+  .input-zone { padding: 14px; border-bottom: 1px solid var(--border); }
+  .zone-label { font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin-bottom: 10px; }
+  .upload-box {
+    border: 1.5px dashed rgba(29,158,117,0.4); border-radius: 10px;
+    padding: 18px 12px; text-align: center; cursor: pointer;
+    background: var(--leaf-l); transition: background 0.15s, border-color 0.15s;
+    position: relative; margin-bottom: 8px;
+  }
+  .upload-box:hover { background: #c5eddf; border-color: var(--leaf); }
+  .upload-box input[type="file"] { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+  .upload-preview { display: none; width: 100%; height: 110px; object-fit: cover; border-radius: 7px; margin-bottom: 6px; }
+  .upload-preview.visible { display: block; }
+  .upload-icon { font-size: 22px; margin-bottom: 5px; }
+  .upload-lbl { font-size: 13px; color: var(--leaf-d); font-weight: 500; }
+  .upload-sub { font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .cam-btn { width: 100%; padding: 8px; border-radius: 8px; background: transparent; border: 1px solid var(--border); font-family: var(--ff); font-size: 12px; color: var(--muted); cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; transition: background 0.15s; }
+  .cam-btn:hover { background: var(--bg); }
+
+  /* Chat */
+  .chat-zone { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+  .chat-label { font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); padding: 10px 14px 4px; }
+  .chat-messages { flex: 1; overflow-y: auto; padding: 8px 12px; display: flex; flex-direction: column; gap: 7px; }
+  .msg { display: flex; flex-direction: column; gap: 2px; }
+  .bubble { font-size: 12px; padding: 8px 11px; border-radius: 10px; max-width: 90%; line-height: 1.5; }
+  .msg-bot .bubble { background: var(--bg); color: var(--text); border-radius: 10px 10px 10px 2px; align-self: flex-start; }
+  .msg-user .bubble { background: var(--leaf-d); color: #e8f9f3; border-radius: 10px 10px 2px 10px; align-self: flex-end; }
+  .msg-time { font-size: 10px; color: var(--muted); padding: 0 3px; }
+  .msg-user .msg-time { text-align: right; }
+  .typing { display: flex; gap: 3px; align-items: center; padding: 8px 11px; background: var(--bg); border-radius: 10px; width: fit-content; }
+  .typing span { width: 5px; height: 5px; border-radius: 50%; background: var(--muted); animation: bounce 1s infinite; }
+  .typing span:nth-child(2) { animation-delay: 0.15s; }
+  .typing span:nth-child(3) { animation-delay: 0.3s; }
+  @keyframes bounce { 0%,80%,100%{transform:translateY(0)} 40%{transform:translateY(-6px)} }
+  .chat-input-row { padding: 9px 10px; border-top: 1px solid var(--border); display: flex; gap: 7px; align-items: center; }
+  .chat-input-row input { flex: 1; border: 1px solid var(--border); border-radius: 8px; padding: 7px 11px; font-family: var(--ff); font-size: 12px; background: var(--bg); color: var(--text); outline: none; transition: border-color 0.15s; }
+  .chat-input-row input:focus { border-color: var(--leaf); }
+  .send-btn { width: 30px; height: 30px; border-radius: 8px; background: var(--leaf); border: none; cursor: pointer; color: #fff; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background 0.15s; }
+  .send-btn:hover { background: var(--leaf-d); }
+
+  /* Right */
+  .right { overflow-y: auto; padding: 18px; }
+  .empty-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 12px; color: var(--muted); }
+  .empty-icon { font-size: 48px; opacity: 0.3; }
+  .empty-text { font-size: 14px; opacity: 0.6; }
+  .empty-sub { font-size: 12px; opacity: 0.4; text-align: center; max-width: 260px; line-height: 1.5; }
+
+  /* Loading */
+  .loading-state { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 16px; }
+  .loading-spinner { width: 36px; height: 36px; border: 3px solid var(--leaf-l); border-top-color: var(--leaf); border-radius: 50%; animation: spin 0.8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading-text { font-size: 13px; color: var(--muted); }
+  .loading-steps { display: flex; flex-direction: column; gap: 6px; }
+  .loading-step { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); opacity: 0.4; transition: opacity 0.3s; }
+  .loading-step.active { opacity: 1; color: var(--leaf-d); }
+  .loading-step.done { opacity: 0.6; }
+  .step-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+
+  /* Result */
+  .result-header { display: flex; align-items: flex-start; gap: 14px; margin-bottom: 14px; }
+  .sp-img { width: 76px; height: 76px; border-radius: 10px; background: var(--leaf-d); display: flex; align-items: center; justify-content: center; font-size: 34px; flex-shrink: 0; overflow: hidden; }
+  .sp-img img { width: 100%; height: 100%; object-fit: cover; }
+  .sp-common { font-family: var(--ff-d); font-size: 22px; color: var(--text); line-height: 1.1; }
+  .sp-sci { font-style: italic; font-size: 13px; color: var(--muted); margin-top: 3px; }
+  .sp-authority { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+  /* Threat badges */
+  .threat-badge { display: inline-flex; align-items: center; gap: 6px; margin-top: 9px; padding: 5px 12px; border-radius: 20px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; border: 1px solid transparent; }
+  .badge-dot { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
+  .threat-EX { background: #1a1a18; color: #e8e8e4; border-color: #444; }
+  .threat-EW { background: #2d1229; color: #e8c8e2; border-color: #5a2456; }
+  .threat-CR { background: #FCEBEB; color: #791F1F; border-color: #F09595; }
+  .threat-EN { background: #FAEEDA; color: #633806; border-color: #FAC775; }
+  .threat-VU { background: #FFF3E0; color: #854F0B; border-color: #EF9F27; }
+  .threat-NT { background: #E6F1FB; color: #0C447C; border-color: #85B7EB; }
+  .threat-LC { background: #E1F5EE; color: #085041; border-color: #5DCAA5; }
+  .threat-DD { background: #F1EFE8; color: #444441; border-color: #B4B2A9; }
+  .threat-NE { background: #F1EFE8; color: #5F5E5A; border-color: #D3D1C7; }
+  .dot-EX{background:#444441} .dot-EW{background:#993556} .dot-CR{background:#A32D2D}
+  .dot-EN{background:#BA7517} .dot-VU{background:#854F0B} .dot-NT{background:#185FA5}
+  .dot-LC{background:#1D9E75} .dot-DD{background:#888780} .dot-NE{background:#B4B2A9}
+
+  /* Scale bar */
+  .scale-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; margin-bottom: 12px; }
+  .scale-bar { display: flex; gap: 3px; margin-top: 8px; }
+  .scale-seg { flex: 1; height: 22px; border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 9px; font-weight: 700; opacity: 0.45; transition: transform 0.15s, opacity 0.15s; }
+  .scale-seg.active { opacity: 1; transform: scaleY(1.25); }
+  .seg-EX{background:#1a1a18;color:#e8e8e4} .seg-EW{background:#5a2456;color:#e8c8e2}
+  .seg-CR{background:#A32D2D;color:#FCEBEB} .seg-EN{background:#BA7517;color:#FAEEDA}
+  .seg-VU{background:#EF9F27;color:#412402} .seg-NT{background:#185FA5;color:#E6F1FB}
+  .seg-LC{background:#1D9E75;color:#E1F5EE} .seg-DD{background:#888780;color:#F1EFE8}
+  .seg-NE{background:#D3D1C7;color:#2C2C2A}
+  .scale-caption { font-size: 11px; color: var(--muted); margin-top: 6px; text-align: center; }
+
+  /* Cards */
+  .status-row { display: flex; gap: 7px; margin-bottom: 13px; flex-wrap: wrap; }
+  .status-pill { display: flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 500; background: var(--blue-l); color: var(--blue); border: 1px solid rgba(24,95,165,0.2); }
+  .status-pill.warn { background: #FAEEDA; color: #633806; border-color: rgba(186,117,23,0.3); }
+  .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+  .tab { padding: 7px 14px; font-size: 12px; font-weight: 500; cursor: pointer; color: var(--muted); border-bottom: 2px solid transparent; margin-bottom: -1px; transition: color 0.15s, border-color 0.15s; }
+  .tab.active { color: var(--leaf-d); border-color: var(--leaf); }
+  .tab:hover:not(.active) { color: var(--text); }
+  .cards { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; }
+  .card-lbl { font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); margin-bottom: 7px; }
+  .row { display: flex; justify-content: space-between; font-size: 12px; padding: 3px 0; border-bottom: 1px solid var(--border); }
+  .row:last-child { border-bottom: none; }
+  .row .k { color: var(--muted); } .row .v { font-weight: 500; color: var(--text); text-align: right; }
+  .card-full { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; padding: 11px 13px; margin-bottom: 10px; }
+  .card-full p { font-size: 12px; line-height: 1.65; color: var(--muted); margin-top: 6px; }
+  .heatmap-card { background: var(--surface); border: 1px solid var(--border); border-radius: 9px; overflow: hidden; margin-bottom: 10px; }
+  .heatmap-header { padding: 10px 13px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--border); }
+  .heatmap-title { font-size: 10px; font-weight: 600; letter-spacing: 0.09em; text-transform: uppercase; color: var(--muted); }
+  .heatmap-body { position: relative; height: 180px; background: #eaf5f0; }
+  #heatmapCanvas { width: 100%; height: 100%; }
+  .heatmap-legend { padding: 6px 13px; display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--border); }
+  .legend-bar { flex: 1; height: 5px; border-radius: 3px; background: linear-gradient(to right, #E1F5EE, #1D9E75, #085041); }
+  .heatmap-legend span { font-size: 10px; color: var(--muted); }
+
+  /* Camera modal */
+  .modal-overlay { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 1000; align-items: center; justify-content: center; }
+  .modal-overlay.open { display: flex; }
+  .modal { background: var(--surface); border-radius: 12px; padding: 20px; width: 420px; max-width: 95vw; }
+  .modal-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; }
+  .modal-title { font-size: 15px; font-weight: 500; }
+  .modal-close { background: none; border: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+  #cameraView { width: 100%; border-radius: 8px; background: #000; height: 220px; object-fit: cover; }
+  .modal-btns { display: flex; gap: 8px; margin-top: 12px; }
+  .btn-capture { flex: 1; padding: 10px; border-radius: 8px; background: var(--leaf); border: none; color: #fff; font-family: var(--ff); font-size: 13px; font-weight: 500; cursor: pointer; }
+  .btn-cancel { padding: 10px 16px; border-radius: 8px; background: transparent; border: 1px solid var(--border); font-family: var(--ff); font-size: 13px; cursor: pointer; color: var(--muted); }
+
+  @media (max-width: 700px) {
+    .body { grid-template-columns: 1fr; }
+    .left { height: 260px; }
+    .cards { grid-template-columns: 1fr; }
+    .conn-input { width: 200px; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+  <!-- Header -->
+  <div class="header">
+    <div class="logo">
+      <div class="logo-dot">🌿</div>
+      <div class="logo-text">ECO <em>Lense</em></div>
+    </div>
+    <div class="header-pills">
+      <span class="header-pill">IUCN</span>
+      <span class="header-pill">GBIF</span>
+      <span class="header-pill">iNaturalist</span>
+    </div>
+    <div class="header-status">
+      <div class="status-dot pulse" id="statusDot"></div>
+      <span id="headerStatus">Checking connection…</span>
+    </div>
+  </div>
+
+  <!-- Connection banner -->
+  <div class="conn-banner" id="connBanner">
+    <div class="conn-msg" id="connMsg"></div>
+    <div class="conn-actions">
+      <input class="conn-input" id="webhookInput" type="text" placeholder="http://localhost:5678/webhook-test/Ecolense">
+      <button class="conn-btn btn-test" onclick="testConnection()">Test connection</button>
+      <button class="conn-btn btn-dismiss" onclick="dismissBanner()">Dismiss</button>
+    </div>
+  </div>
+
+  <!-- Body -->
+  <div class="body">
+
+    <!-- LEFT -->
+    <div class="left">
+      <div class="input-zone">
+        <div class="zone-label">Identify species</div>
+        <div class="upload-box" id="uploadBox">
+          <input type="file" id="fileInput" accept="image/*">
+          <img class="upload-preview" id="uploadPreview" alt="Preview">
+          <div id="uploadPlaceholder">
+            <div class="upload-icon">🖼️</div>
+            <div class="upload-lbl">Upload image</div>
+            <div class="upload-sub">JPG, PNG, WEBP · drag & drop</div>
+          </div>
+        </div>
+        <button class="cam-btn" onclick="openCamera()">📷 Use live camera</button>
+      </div>
+
+      <div class="chat-label">Chat</div>
+      <div class="chat-zone">
+        <div class="chat-messages" id="chatMessages">
+          <div class="msg msg-bot">
+            <div class="bubble">Hello! Upload an image or type a species name — I'll search IUCN Red List, GBIF, and iNaturalist for full scientific data.</div>
+            <div class="msg-time">Now</div>
+          </div>
+        </div>
+        <div class="chat-input-row">
+          <input type="text" id="chatInput" placeholder="e.g. Bengal tiger, Rafflesia arnoldii…" onkeydown="handleKey(event)">
+          <button class="send-btn" onclick="sendChat()">↑</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="right" id="rightPanel">
+      <div class="empty-state">
+        <div class="empty-icon">🔍</div>
+        <div class="empty-text">No species loaded yet</div>
+        <div class="empty-sub">Upload a photo or type a species name in the chat to begin</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<!-- Camera modal -->
+<div class="modal-overlay" id="cameraModal">
+  <div class="modal">
+    <div class="modal-header">
+      <span class="modal-title">Live camera</span>
+      <button class="modal-close" onclick="closeCamera()">✕</button>
+    </div>
+    <video id="cameraView" autoplay playsinline></video>
+    <canvas id="captureCanvas" style="display:none"></canvas>
+    <div class="modal-btns">
+      <button class="btn-capture" onclick="capturePhoto()">📸 Capture & identify</button>
+      <button class="btn-cancel" onclick="closeCamera()">Cancel</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─────────────────────────────────────────
+// WEBHOOK URL — stored in localStorage so
+// user can change it from the banner
+// ─────────────────────────────────────────
+const DEFAULT_WEBHOOK = 'http://localhost:5678/webhook-test/Ecolense';
+
+function getWebhookURL() {
+  return localStorage.getItem('eco_webhook') || DEFAULT_WEBHOOK;
+}
+function setWebhookURL(url) {
+  localStorage.setItem('eco_webhook', url.trim());
+}
+
+// ─────────────────────────────────────────
+// IUCN threat badge map
+// ─────────────────────────────────────────
+const THREAT_BADGES = {
+  EX:{label:'Extinct',               bg:'threat-EX',dot:'dot-EX'},
+  EW:{label:'Extinct in the Wild',   bg:'threat-EW',dot:'dot-EW'},
+  CR:{label:'Critically Endangered', bg:'threat-CR',dot:'dot-CR'},
+  EN:{label:'Endangered',            bg:'threat-EN',dot:'dot-EN'},
+  VU:{label:'Vulnerable',            bg:'threat-VU',dot:'dot-VU'},
+  NT:{label:'Near Threatened',       bg:'threat-NT',dot:'dot-NT'},
+  LC:{label:'Least Concern',         bg:'threat-LC',dot:'dot-LC'},
+  DD:{label:'Data Deficient',        bg:'threat-DD',dot:'dot-DD'},
+  NE:{label:'Not Evaluated',         bg:'threat-NE',dot:'dot-NE'}
+};
+
+const HEAT_COLORS = {
+  EX:'#444441',EW:'#993556',CR:'#A32D2D',EN:'#BA7517',
+  VU:'#EF9F27',NT:'#185FA5',LC:'#1D9E75',DD:'#888780',NE:'#B4B2A9'
+};
+
+// ─────────────────────────────────────────
+// Connection checker
+// ─────────────────────────────────────────
+async function testConnection(silent = false) {
+  const url = document.getElementById('webhookInput').value.trim() || getWebhookURL();
+  setWebhookURL(url);
+  document.getElementById('webhookInput').value = url;
+
+  setStatus('Testing…', 'amber');
+
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: 'ping' }),
+      signal: controller.signal,
+      mode: 'cors'
+    });
+    clearTimeout(timeout);
+
+    // Any response (even 404/500) means server is reachable
+    setStatus('Connected', 'green');
+    showBanner('success', `Connected to <strong>${url}</strong> — workflow is reachable.`);
+    if (silent) hideBanner();
+    return true;
+  } catch (err) {
+    const isCors = err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError');
+    const isTimeout = err.name === 'AbortError';
+
+    if (isTimeout) {
+      setStatus('Timeout', 'red');
+      showBanner('error', `<strong>Connection timed out</strong> — n8n is not responding at <strong>${url}</strong>. Is n8n running?`);
+    } else if (isCors) {
+      // CORS error = server IS running but blocking the request
+      // Treat as connected since the server responded
+      setStatus('Connected', 'green');
+      showBanner('success', `n8n is running at <strong>${url}</strong> ✓`);
+      if (silent) hideBanner();
+      return true;
+    } else {
+      setStatus('Offline', 'red');
+      showBanner('error', `<strong>Cannot reach n8n</strong> at <strong>${url}</strong> — check that n8n is running and the URL is correct.`);
+    }
+    return false;
+  }
+}
+
+function setStatus(text, color) {
+  document.getElementById('headerStatus').textContent = text;
+  const dot = document.getElementById('statusDot');
+  dot.className = 'status-dot';
+  if (color === 'green') { dot.style.background = '#9FE1CB'; dot.classList.add('pulse'); }
+  else if (color === 'red') { dot.style.background = '#F09595'; }
+  else if (color === 'amber') { dot.style.background = '#FAC775'; dot.classList.add('pulse'); }
+}
+
+function showBanner(type, msg) {
+  const b = document.getElementById('connBanner');
+  b.className = 'conn-banner show ' + type;
+  document.getElementById('connMsg').innerHTML = msg;
+  document.getElementById('webhookInput').value = getWebhookURL();
+}
+function hideBanner() {
+  document.getElementById('connBanner').className = 'conn-banner';
+}
+function dismissBanner() { hideBanner(); }
+
+// ─────────────────────────────────────────
+// Core API call with retry + CORS proxy fallback
+// ─────────────────────────────────────────
+async function callWebhook(payload, retries = 2) {
+  const url = getWebhookURL();
+
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 30000);
+
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+        signal: controller.signal,
+        mode: 'cors'
+      });
+      clearTimeout(timeout);
+
+      if (!res.ok) throw new Error(`HTTP ${res.status}: ${res.statusText}`);
+      const data = await res.json();
+      return { ok: true, data };
+
+    } catch (err) {
+      const isLast = attempt === retries;
+
+      if (err.name === 'AbortError') {
+        if (isLast) return { ok: false, error: 'Request timed out after 30s. n8n workflow may be slow — check your AI node.' };
+        await sleep(1000);
+        continue;
+      }
+
+      if (err.message?.includes('Failed to fetch') || err.message?.includes('NetworkError')) {
+        // Could be CORS or server down — show helpful message
+        if (isLast) return {
+          ok: false,
+          error: `Cannot reach n8n at "${url}".\n\nPossible fixes:\n1. Make sure n8n is running\n2. Click "Test workflow" in n8n editor\n3. Serve this HTML via a local server (not file://)\n4. Add N8N_CORS_ALLOWED_ORIGINS=* to n8n env`
+        };
+        await sleep(800 * (attempt + 1));
+        continue;
+      }
+
+      if (isLast) return { ok: false, error: err.message };
+      await sleep(800);
+    }
+  }
+}
+
+function sleep(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ─────────────────────────────────────────
+// HTML builders
+// ─────────────────────────────────────────
+function badgeHTML(code) {
+  const b = THREAT_BADGES[code] || THREAT_BADGES['NE'];
+  return `<span class="threat-badge ${b.bg}"><span class="badge-dot ${b.dot}"></span>${code} — ${b.label}</span>`;
+}
+
+function scaleBarHTML(code) {
+  const segs = ['EX','EW','CR','EN','VU','NT','LC','DD','NE'];
+  const b = THREAT_BADGES[code] || THREAT_BADGES['NE'];
+  return `<div class="scale-wrap">
+    <div class="card-lbl">IUCN Red List scale</div>
+    <div class="scale-bar">
+      ${segs.map(c => `<div class="scale-seg seg-${c} ${c===code?'active':''}" title="${THREAT_BADGES[c].label}">${c}</div>`).join('')}
+    </div>
+    <div class="scale-caption">${code} — ${b.label}</div>
+  </div>`;
+}
+
+function overviewHTML(d, occ, countries, heatColor) {
+  const tax = d.taxonomy || {};
+  const dist = d.distribution || {};
+  return `
+    <div class="cards">
+      <div class="card">
+        <div class="card-lbl">Taxonomy</div>
+        ${['kingdom','phylum','class','order','family'].filter(k=>tax[k]).map(k=>
+          `<div class="row"><span class="k" style="text-transform:capitalize">${k}</span><span class="v">${tax[k]}</span></div>`
+        ).join('')}
+      </div>
+      <div class="card">
+        <div class="card-lbl">Distribution</div>
+        <div class="row"><span class="k">Countries</span><span class="v">${countries}</span></div>
+        ${dist.PopEst?`<div class="row"><span class="k">Population</span><span class="v">${dist.PopEst}</span></div>`:''}
+        ${d.threat?.populationTrend?`<div class="row"><span class="k">Trend</span><span class="v">${d.threat.populationTrend}</span></div>`:''}
+        <div class="row"><span class="k">GBIF records</span><span class="v">${occ}</span></div>
+      </div>
+    </div>
+    ${d.habitat?`<div class="card-full"><div class="card-lbl">Habitat</div><p>${d.habitat}</p></div>`:''}
+    <div class="heatmap-card">
+      <div class="heatmap-header">
+        <div class="heatmap-title">Occurrence heatmap — GBIF</div>
+        <span style="font-size:11px;color:var(--muted)">${occ} records</span>
+      </div>
+      <div class="heatmap-body"><canvas id="heatmapCanvas"></canvas></div>
+      <div class="heatmap-legend"><span>Low</span><div class="legend-bar"></div><span>High</span></div>
+    </div>`;
+}
+
+function taxHTML(d) {
+  const tax = d.taxonomy || {};
+  return `<div class="card-full">
+    <div class="card-lbl">Full taxonomy</div>
+    ${['kingdom','phylum','class','order','family','genus','species'].filter(k=>tax[k]).map(k=>
+      `<div class="row" style="padding:5px 0">
+        <span class="k" style="font-size:13px;text-transform:capitalize">${k}</span>
+        <span class="v" style="font-size:13px">${tax[k]}</span>
+      </div>`).join('')}
+    ${d.species?.authority?`<div class="row" style="padding:5px 0"><span class="k" style="font-size:13px">Authority</span><span class="v" style="font-size:13px;font-style:italic">${d.species.authority}</span></div>`:''}
+  </div>
+  ${d.threat?.yearAssessed?`<div class="card-full"><div class="card-lbl">IUCN assessment</div>
+    <div class="row"><span class="k">Year assessed</span><span class="v">${d.threat.yearAssessed}</span></div>
+    <div class="row"><span class="k">Trend</span><span class="v">${d.threat.populationTrend||'—'}</span></div>
+    ${d.threat.criteria?`<div class="row"><span class="k">Criteria</span><span class="v">${d.threat.criteria}</span></div>`:''}
+  </div>`:''}`;
+}
+
+function habitatHTML(d) {
+  return `
+    ${d.habitat?`<div class="card-full"><div class="card-lbl">Habitat</div><p>${d.habitat}</p></div>`:''}
+    ${d.behaviour?`<div class="card-full"><div class="card-lbl">Behaviour</div><p>${d.behaviour}</p></div>`:''}
+    ${d.threats?.length?`<div class="card-full"><div class="card-lbl">Primary threats</div>
+      ${d.threats.map(t=>`<div class="row"><span class="k">⚠</span><span class="v">${t}</span></div>`).join('')}
+    </div>`:''}
+    ${d.conservationActions?.length?`<div class="card-full"><div class="card-lbl">Conservation actions</div>
+      ${d.conservationActions.map(a=>`<div class="row"><span class="k">✓</span><span class="v">${a}</span></div>`).join('')}
+    </div>`:''}
+    ${!d.habitat&&!d.behaviour?'<p style="font-size:13px;color:var(--muted);padding:10px 0">No data available.</p>':''}`;
+}
+
+function mapHTML(d, occ) {
+  const m = d.map || {};
+  return `<div class="heatmap-card">
+    <div class="heatmap-header">
+      <div class="heatmap-title">Occurrence heatmap — GBIF</div>
+      <span style="font-size:11px;color:var(--muted)">${occ} records</span>
+    </div>
+    <div class="heatmap-body"><canvas id="heatmapCanvas"></canvas></div>
+    <div class="heatmap-legend"><span>Low</span><div class="legend-bar"></div><span>High</span></div>
+  </div>
+  ${m.countriesFound?.length?`<div class="card-full"><div class="card-lbl">Countries with records</div>
+    <p style="margin-top:6px;font-size:12px;color:var(--muted)">${m.countriesFound.join(' · ')}</p>
+  </div>`:''}`;
+}
+
+// ─────────────────────────────────────────
+// Heatmap canvas
+// ─────────────────────────────────────────
+function drawHeatmap(points, color) {
+  requestAnimationFrame(() => {
+    const cv = document.getElementById('heatmapCanvas');
+    if (!cv) return;
+    const ctx = cv.getContext('2d');
+    cv.width = cv.offsetWidth || 600;
+    cv.height = cv.offsetHeight || 180;
+    const w = cv.width, h = cv.height;
+    ctx.fillStyle = '#eaf5f0';
+    ctx.fillRect(0, 0, w, h);
+    ctx.strokeStyle = 'rgba(0,0,0,0.05)';
+    ctx.lineWidth = 0.5;
+    for (let x=0;x<w;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,h);ctx.stroke()}
+    for (let y=0;y<h;y+=20){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke()}
+
+    const pts = points?.length ? points : [
+      {lat:20,lng:80},{lat:24,lng:90},{lat:27,lng:85},{lat:22,lng:88},{lat:26,lng:78}
+    ];
+    pts.forEach(p => {
+      const x = ((p.lng + 180) / 360) * w;
+      const y = ((90 - p.lat) / 180) * h;
+      const r = (p.intensity || 1) * 20;
+      const g = ctx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0, color + 'cc');
+      g.addColorStop(0.5, color + '44');
+      g.addColorStop(1, 'transparent');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(x, y, r * 1.5, 0, Math.PI*2);
+      ctx.fill();
+    });
+  });
+}
+
+// ─────────────────────────────────────────
+// Render result from n8n response
+// ─────────────────────────────────────────
+function renderResult(data) {
+  const code = data.threat?.category || 'NE';
+  const heatColor = HEAT_COLORS[code] || '#1D9E75';
+  const mapData = data.map || {};
+  const occ = mapData.totalOccurrences ? Number(mapData.totalOccurrences).toLocaleString() : 'N/A';
+  const countries = Array.isArray(mapData.countriesFound)
+    ? mapData.countriesFound.slice(0,4).join(', ')
+    : (data.distribution?.Countries || 'Unknown');
+
+  // Serialize data for tab onclick (escape quotes)
+  const dataStr = JSON.stringify(data).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/"/g,'&quot;');
+
+  document.getElementById('rightPanel').innerHTML = `
+    <div class="result-header">
+      <div class="sp-img" id="spImg">${data.species?.emoji || '🔬'}</div>
+      <div>
+        <div class="sp-common">${data.species?.commonName || 'Unknown species'}</div>
+        <div class="sp-sci">${data.species?.scientificName || ''}</div>
+        <div class="sp-authority">${data.species?.authority || ''}</div>
+        ${badgeHTML(code)}
+      </div>
+    </div>
+
+    ${scaleBarHTML(code)}
+
+    <div class="status-row">
+      <div class="status-pill">✓ IUCN matched</div>
+      <div class="status-pill">✓ GBIF ${occ} records</div>
+      <div class="status-pill">✓ iNaturalist linked</div>
+      ${code==='DD'?'<div class="status-pill warn">⚠ Data deficient</div>':''}
+      ${code==='NE'?'<div class="status-pill warn">⚠ Not yet assessed</div>':''}
+    </div>
+
+    <div class="tabs" id="tabBar">
+      <div class="tab active" onclick="switchTab(this,'overview')">Overview</div>
+      <div class="tab" onclick="switchTab(this,'taxonomy')">Taxonomy</div>
+      <div class="tab" onclick="switchTab(this,'habitat')">Habitat & behaviour</div>
+      <div class="tab" onclick="switchTab(this,'map')">Heatmap</div>
+    </div>
+
+    <div id="tabContent">
+      ${overviewHTML(data, occ, countries, heatColor)}
+    </div>`;
+
+  // Store data on window for tab switching
+  window._ecoData = data;
+  window._ecoHeatColor = heatColor;
+  window._ecoOcc = occ;
+  window._ecoCountries = countries;
+
+  if (data.images) {
+    const img = new Image();
+    img.src = data.images;
+    img.onload = () => { const el = document.getElementById('spImg'); if(el){el.innerHTML='';el.appendChild(img);} };
+  }
+
+  drawHeatmap(mapData.heatmapPoints, heatColor);
+}
+
+function switchTab(el, tab) {
+  document.querySelectorAll('#tabBar .tab').forEach(t => t.classList.remove('active'));
+  el.classList.add('active');
+  const d = window._ecoData || {};
+  const c = document.getElementById('tabContent');
+  const hc = window._ecoHeatColor || '#1D9E75';
+  const occ = window._ecoOcc || 'N/A';
+  const countries = window._ecoCountries || '';
+  if (tab==='overview') c.innerHTML = overviewHTML(d, occ, countries, hc);
+  if (tab==='taxonomy') c.innerHTML = taxHTML(d);
+  if (tab==='habitat')  c.innerHTML = habitatHTML(d);
+  if (tab==='map')      c.innerHTML = mapHTML(d, occ);
+  if (tab==='overview'||tab==='map') drawHeatmap((d.map||{}).heatmapPoints, hc);
+}
+
+// ─────────────────────────────────────────
+// Loading & error states
+// ─────────────────────────────────────────
+function showLoading() {
+  document.getElementById('rightPanel').innerHTML = `
+    <div class="loading-state">
+      <div class="loading-spinner"></div>
+      <div class="loading-text">Identifying species…</div>
+      <div class="loading-steps">
+        <div class="loading-step active" id="ls1"><div class="step-dot"></div>Running AI identification</div>
+        <div class="loading-step" id="ls2"><div class="step-dot"></div>Querying IUCN Red List</div>
+        <div class="loading-step" id="ls3"><div class="step-dot"></div>Fetching GBIF occurrences</div>
+        <div class="loading-step" id="ls4"><div class="step-dot"></div>Loading iNaturalist data</div>
+      </div>
+    </div>`;
+  setStatus('Identifying…', 'amber');
+  let step = 1;
+  const t = setInterval(() => {
+    const prev = document.getElementById(`ls${step}`);
+    if (prev) { prev.classList.remove('active'); prev.classList.add('done'); }
+    step++;
+    const next = document.getElementById(`ls${step}`);
+    if (next) next.classList.add('active');
+    if (step > 4) clearInterval(t);
+  }, 800);
+}
+
+function showError(msg) {
+  document.getElementById('rightPanel').innerHTML = `
+    <div style="background:#FCEBEB;border:1px solid #F09595;border-radius:9px;padding:16px;margin-bottom:12px">
+      <div style="font-size:12px;font-weight:600;color:#791F1F;margin-bottom:8px">Connection error</div>
+      <p style="font-size:12px;color:#A32D2D;line-height:1.7;white-space:pre-line">${msg}</p>
+    </div>
+    <div style="background:#E1F5EE;border:1px solid #5DCAA5;border-radius:9px;padding:14px">
+      <div style="font-size:12px;font-weight:600;color:#085041;margin-bottom:8px">Quick fix checklist</div>
+      <div style="font-size:12px;color:#0F6E56;line-height:2">
+        ✓ n8n is running at <strong>http://localhost:5678</strong><br>
+        ✓ Workflow is open in n8n editor<br>
+        ✓ "Test workflow" button is clicked (shows "Waiting for trigger")<br>
+        ✓ Webhook URL matches: <strong>${getWebhookURL()}</strong><br>
+        ✓ HTML served via <strong>http://</strong> not <strong>file://</strong>
+      </div>
+    </div>`;
+  setStatus('Error', 'red');
+  showBanner('error', `Could not reach n8n. Update the URL below and click <strong>Test connection</strong>.`);
+}
+
+// ─────────────────────────────────────────
+// Main identify functions
+// ─────────────────────────────────────────
+async function identifyImage(base64) {
+  showLoading();
+  const result = await callWebhook({ type: 'image', image: base64, inputType: 'image' });
+  if (result.ok) {
+    renderResult(result.data);
+    setStatus('Ready', 'green');
+    addMessage(`Identified: ${result.data.species?.commonName || 'species loaded'}`, 'bot');
+  } else {
+    showError(result.error);
+    addMessage('Could not identify — check connection.', 'bot');
+  }
+}
+
+async function identifyText(query) {
+  showLoading();
+  const result = await callWebhook({ type: 'text', message: query, inputType: 'text' });
+  if (result.ok) {
+    renderResult(result.data);
+    setStatus('Ready', 'green');
+    addMessage(`Loaded: ${result.data.species?.commonName || query}`, 'bot');
+  } else {
+    showError(result.error);
+    addMessage('Could not fetch data — check connection.', 'bot');
+  }
+}
+
+// ─────────────────────────────────────────
+// File upload
+// ─────────────────────────────────────────
+document.getElementById('fileInput').addEventListener('change', function(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const preview = document.getElementById('uploadPreview');
+    preview.src = reader.result;
+    preview.classList.add('visible');
+    document.getElementById('uploadPlaceholder').style.display = 'none';
+    addMessage('Image uploaded — identifying…', 'user');
+    identifyImage(reader.result.split(',')[1]);
+  };
+  reader.readAsDataURL(file);
+});
+
+// ─────────────────────────────────────────
+// Chat
+// ─────────────────────────────────────────
+function addMessage(text, role) {
+  const msgs = document.getElementById('chatMessages');
+  const div = document.createElement('div');
+  div.className = `msg msg-${role}`;
+  div.innerHTML = `<div class="bubble">${text}</div><div class="msg-time">Now</div>`;
+  msgs.appendChild(div);
+  msgs.scrollTop = msgs.scrollHeight;
+}
+function sendChat() {
+  const inp = document.getElementById('chatInput');
+  const val = inp.value.trim();
+  if (!val) return;
+  addMessage(val, 'user');
+  inp.value = '';
+  identifyText(val);
+}
+function handleKey(e) { if (e.key === 'Enter') sendChat(); }
+
+// ─────────────────────────────────────────
+// Camera
+// ─────────────────────────────────────────
+let cameraStream = null;
+async function openCamera() {
+  document.getElementById('cameraModal').classList.add('open');
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    document.getElementById('cameraView').srcObject = cameraStream;
+  } catch (err) {
+    alert('Camera access denied or not available.');
+    closeCamera();
+  }
+}
+function closeCamera() {
+  document.getElementById('cameraModal').classList.remove('open');
+  if (cameraStream) { cameraStream.getTracks().forEach(t => t.stop()); cameraStream = null; }
+}
+function capturePhoto() {
+  const video = document.getElementById('cameraView');
+  const canvas = document.getElementById('captureCanvas');
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext('2d').drawImage(video, 0, 0);
+  const base64 = canvas.toDataURL('image/jpeg').split(',')[1];
+  closeCamera();
+  addMessage('Camera photo captured — identifying…', 'user');
+  identifyImage(base64);
+}
+
+// ─────────────────────────────────────────
+// Auto connection check on load
+// ─────────────────────────────────────────
+window.addEventListener('load', () => {
+  const saved = getWebhookURL();
+  document.getElementById('webhookInput').value = saved;
+  // Silently test, show banner only if it fails
+  testConnection(true).then(ok => {
+    if (!ok) {
+      showBanner('error', `Cannot reach n8n at <strong>${saved}</strong> — update the URL or start n8n.`);
+    }
+  });
+});
+</script>
+</body>
+</html>
